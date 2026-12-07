@@ -1,0 +1,214 @@
+create table data_archive (
+    data_archive_id bigint generated always as identity,
+    source_url      text not null,
+    coverage        daterange not null,
+    sha256          text not null,
+    byte_count      bigint not null,
+
+    constraint pk_data_archive
+        primary key (data_archive_id)
+);
+
+create table market_record (
+    market_record_id bigint generated always as identity,
+    data_archive_id  bigint not null,
+    open_at          timestamptz not null,
+    open_price       numeric not null,
+    close_price      numeric not null,
+    high_price       numeric not null,
+    low_price        numeric not null,
+    base_volume      numeric not null,
+    trade_count      integer not null,
+
+    constraint pk_market_record
+        primary key (market_record_id)
+);
+
+create table evaluation_period (
+    evaluation_period_id bigint generated always as identity,
+    train_period         tstzrange not null,
+    test_period          tstzrange not null,
+    spike_threshold      double precision not null,
+
+    constraint pk_evaluation_period
+        primary key (evaluation_period_id)
+);
+
+create table model_run (
+    model_run_id         bigint generated always as identity,
+    evaluation_period_id bigint not null,
+    variant              text not null,
+
+    constraint pk_model_run
+        primary key (model_run_id)
+);
+
+create table prediction (
+    prediction_id    bigint generated always as identity,
+    model_run_id     bigint not null,
+    market_record_id bigint not null,
+    probability      double precision not null,
+
+    constraint pk_prediction
+        primary key (prediction_id)
+);
+
+create table model_parameter (
+    model_parameter_id bigint generated always as identity,
+    model_run_id       bigint not null,
+    parameter_name     text not null,
+    coefficient        double precision not null,
+
+    constraint pk_model_parameter
+        primary key (model_parameter_id)
+);
+
+alter table data_archive
+    add constraint uq_data_archive_source_url
+        unique (source_url),
+
+    add constraint ck_data_archive_source_url
+        check (source_url ~ '^https://[^[:space:]]+$'),
+
+    add constraint ck_data_archive_sha256
+        check (sha256 ~ '^[0-9a-f]{64}$'),
+
+    add constraint ck_data_archive_byte_count
+        check (byte_count > 0),
+
+    add constraint ck_data_archive_coverage
+        check (
+            not isempty(coverage)
+            and not lower_inf(coverage)
+            and not upper_inf(coverage)
+            and isfinite(lower(coverage))
+            and isfinite(upper(coverage))
+        ),
+
+    add constraint ex_data_archive_coverage
+        exclude using gist (coverage with &&);
+
+alter table market_record
+    add constraint uq_market_record_open_at
+        unique (open_at),
+
+    add constraint ck_market_record_open_at
+        check (
+            isfinite(open_at)
+            and open_at = date_trunc('minute', open_at, 'UTC')
+        ),
+
+    add constraint ck_market_record_prices
+        check (
+            low_price > 0
+            and high_price < 'Infinity'::numeric
+            and open_price between low_price and high_price
+            and close_price between low_price and high_price
+        ),
+
+    add constraint ck_market_record_base_volume
+        check (
+            base_volume >= 0
+            and base_volume < 'Infinity'::numeric
+        ),
+
+    add constraint ck_market_record_trade_count
+        check (trade_count >= 0),
+
+    add constraint fk_market_record_data_archive
+        foreign key (data_archive_id)
+        references data_archive (data_archive_id)
+        on delete restrict
+        on update restrict;
+
+alter table evaluation_period
+    add constraint uq_evaluation_period_periods
+        unique (train_period, test_period),
+
+    add constraint ck_evaluation_period_train
+        check (
+            not isempty(train_period)
+            and not lower_inf(train_period)
+            and not upper_inf(train_period)
+            and isfinite(lower(train_period))
+            and isfinite(upper(train_period))
+            and lower_inc(train_period)
+            and not upper_inc(train_period)
+        ),
+
+    add constraint ck_evaluation_period_test
+        check (
+            not isempty(test_period)
+            and not lower_inf(test_period)
+            and not upper_inf(test_period)
+            and isfinite(lower(test_period))
+            and isfinite(upper(test_period))
+            and lower_inc(test_period)
+            and not upper_inc(test_period)
+        ),
+
+    add constraint ck_evaluation_period_order
+        check (upper(train_period) <= lower(test_period)),
+
+    add constraint ck_evaluation_period_threshold
+        check (
+            spike_threshold >= 0
+            and spike_threshold < 'Infinity'::double precision
+        );
+
+alter table model_run
+    add constraint uq_model_run_period_variant
+        unique (evaluation_period_id, variant),
+
+    add constraint ck_model_run_variant
+        check (variant in ('A', 'B')),
+
+    add constraint fk_model_run_evaluation_period
+        foreign key (evaluation_period_id)
+        references evaluation_period (evaluation_period_id)
+        on delete restrict
+        on update restrict;
+
+alter table prediction
+    add constraint uq_prediction_run_record
+        unique (model_run_id, market_record_id),
+
+    add constraint ck_prediction_probability
+        check (probability between 0 and 1),
+
+    add constraint fk_prediction_model_run
+        foreign key (model_run_id)
+        references model_run (model_run_id)
+        on delete restrict
+        on update restrict,
+
+    add constraint fk_prediction_market_record
+        foreign key (market_record_id)
+        references market_record (market_record_id)
+        on delete restrict
+        on update restrict;
+
+alter table model_parameter
+    add constraint uq_model_parameter_run_name
+        unique (model_run_id, parameter_name),
+
+    add constraint ck_model_parameter_name
+        check (parameter_name ~ '^[a-z][a-z0-9_]*$'),
+
+    add constraint ck_model_parameter_coefficient
+        check (
+            coefficient > '-Infinity'::double precision
+            and coefficient < 'Infinity'::double precision
+        ),
+
+    add constraint fk_model_parameter_model_run
+        foreign key (model_run_id)
+        references model_run (model_run_id)
+        on delete restrict
+        on update restrict;
+
+create index ix_market_record_data_archive_id
+    on market_record (data_archive_id);
+
+create index ix_prediction_market_record_id
+    on prediction (market_record_id);

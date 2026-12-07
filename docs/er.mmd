@@ -1,0 +1,53 @@
+erDiagram
+    data_archive {
+        bigint data_archive_id PK "Номер архива"
+        text source_url UK "Ссылка на архив"
+        daterange coverage "Период данных"
+        text sha256 "Контрольная сумма"
+        bigint byte_count "Размер архива в байтах"
+    }
+
+    market_record {
+        bigint market_record_id PK "Номер записи"
+        bigint data_archive_id FK "Номер архива"
+        timestamptz open_at UK "Начало минуты"
+        numeric open_price "Начальная цена"
+        numeric close_price "Конечная цена"
+        numeric high_price "Максимальная цена"
+        numeric low_price "Минимальная цена"
+        numeric base_volume "Объём торгов в BTC"
+        integer trade_count "Количество сделок"
+    }
+
+    evaluation_period {
+        bigint evaluation_period_id PK "Номер периода"
+        tstzrange train_period "Период обучения"
+        tstzrange test_period "Период проверки"
+        float8 spike_threshold "Порог волатильности"
+    }
+
+    model_run {
+        bigint model_run_id PK "Номер запуска"
+        bigint evaluation_period_id FK "Номер периода"
+        text variant "Модель A или B"
+    }
+
+    model_parameter {
+        bigint model_parameter_id PK "Номер параметра"
+        bigint model_run_id FK "Номер запуска"
+        text parameter_name "Название параметра"
+        float8 coefficient "Значение коэффициента"
+    }
+
+    prediction {
+        bigint prediction_id PK "Номер прогноза"
+        bigint model_run_id FK "Номер запуска"
+        bigint market_record_id FK "Номер записи"
+        float8 probability "Вероятность всплеска"
+    }
+
+    data_archive ||..o{ market_record : "содержит"
+    evaluation_period ||..o{ model_run : "включает"
+    model_run ||..o{ model_parameter : "имеет параметры"
+    model_run ||..o{ prediction : "создаёт"
+    market_record ||..o{ prediction : "имеет прогнозы"
