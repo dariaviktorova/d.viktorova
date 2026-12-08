@@ -212,3 +212,9 @@ create index ix_market_record_data_archive_id
 
 create index ix_prediction_market_record_id
     on prediction (market_record_id);
+
+create index ix_market_record_base_volume_open_at
+    on market_record (base_volume desc, open_at);
+
+create index ix_prediction_model_run_probability
+    on prediction (model_run_id, probability desc);
