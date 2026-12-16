@@ -2,8 +2,7 @@ import csv
 import hashlib
 import io
 import zipfile
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -11,148 +10,54 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 BASE_URL = "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1m/"
 
 
-#проверяю скачанный файл перед чтением
 def read_archive(path):
+    #сверяю архив с контрольной суммой Binance
     checksum = Path(str(path) + ".CHECKSUM")
-    parts = checksum.read_text(encoding="utf-8").split()
-    if not parts:
-        raise ValueError(f"Empty checksum: {checksum.name}")
-    expected = parts[0].lower()
-    actual = hashlib.sha256(path.read_bytes()).hexdigest()
-
-    if expected != actual:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if checksum.read_text().split()[:1] != [digest]:
         raise ValueError(f"Checksum mismatch: {path.name}")
 
     with zipfile.ZipFile(path) as archive:
-        content = archive.read(path.stem + ".csv").decode("utf-8")
-        return list(csv.reader(io.StringIO(content)))
+        text = archive.read(path.stem + ".csv").decode("utf-8")
+
+    return digest, list(csv.reader(io.StringIO(text)))
 
 
-#беру из строки только то, что храню в базе
-def parse_row(row):
-    if len(row) != 12:
-        raise ValueError("Invalid number of fields")
+def write_minutes(writer, rows, day, url):
+    #в сутках 1440 минут, пропусков быть не должно
+    if len(rows) != 1440:
+        raise ValueError(f"Incomplete day: {day}")
 
-    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    start = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+    for i, row in enumerate(rows):
+        time = start + timedelta(minutes=i)
+        if len(row) != 12 or int(row[0]) != int(time.timestamp()) * 1000:
+            raise ValueError(f"Invalid record: {day}, row {i + 1}")
 
-    #в архиве время записано в миллисекундах с начала 1970 года
-    return {
-        "open_at": epoch + timedelta(milliseconds=int(row[0])),
-        "open_price": Decimal(row[1]),
-        "close_price": Decimal(row[4]),
-        "high_price": Decimal(row[2]),
-        "low_price": Decimal(row[3]),
-        "base_volume": Decimal(row[5]),
-        "trade_count": int(row[8])
-    }
-
-
-def validate_record(record):
-    low = record["low_price"]
-    high = record["high_price"]
-
-    #пропускаю только конечные значения цен и объёма
-    for value in record.values():
-        if isinstance(value, Decimal) and not value.is_finite():
-            raise ValueError("Non-finite value")
-
-    if low <= 0:
-        raise ValueError("Invalid minimum price")
-
-    if not low <= record["open_price"] <= high:
-        raise ValueError("Invalid opening price")
-
-    if not low <= record["close_price"] <= high:
-        raise ValueError("Invalid closing price")
-
-    #объём и число сделок могут быть нулевыми
-    if record["base_volume"] < 0:
-        raise ValueError("Negative trading volume")
-
-    if not 0 <= record["trade_count"] <= 2147483647:
-        raise ValueError("Invalid trade count")
-
-
-#за полные сутки должно быть 1440 разных минут по порядку
-def validate_sequence(records, archive_date):
-    if len(records) != 1440:
-        raise ValueError(f"Invalid record count: {len(records)}")
-
-    start = datetime.fromisoformat(archive_date)
-    start = start.replace(tzinfo=timezone.utc)
-
-    #сверяю время каждой строки, чтобы заметить пропуск или повтор
-    for i, record in enumerate(records):
-        expected = start + timedelta(minutes=i)
-
-        if record["open_at"] != expected:
-            raise ValueError(
-                f"Row {i + 1}: expected {expected}, "
-                f"received {record['open_at']}"
-            )
-
-
-def write_csv_files(archives, records):
-    with (DATA_DIR / "data_archive.csv").open("w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["source_url", "coverage", "sha256", "byte_count"])
-        writer.writerows(archives)
-
-    with (DATA_DIR / "market_record.csv").open("w", newline="", encoding="utf-8") as file:
-        fields = [
-            "source_url", "open_at", "open_price", "close_price",
-            "high_price", "low_price", "base_volume", "trade_count"
-        ]
-
-        writer = csv.DictWriter(file, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(records)
-
-
-def process_archive(path, archive_date):
-    records = []
-
-    for i, row in enumerate(read_archive(path), start=1):
-        try:
-            record = parse_row(row)
-            validate_record(record)
-            records.append(record)
-        except (ValueError, InvalidOperation, OverflowError) as error:
-            raise ValueError(f"{path.name}, row {i}: {error}") from error
-
-    try:
-        validate_sequence(records, archive_date)
-    except ValueError as error:
-        raise ValueError(f"{path.name}: {error}") from error
-
-    return records
+        #цена в конце минуты записана в пятом столбце
+        writer.writerow([url, time, row[1], row[4], row[2], row[3], row[5], row[8]])
 
 
 if __name__ == "__main__":
-    day = datetime(2024, 7, 1).date()
-    end = datetime(2024, 9, 30).date()
-
-    archives = []
-    records = []
-
-    while day <= end:
-        path = DATA_DIR / f"BTCUSDT-1m-{day}.zip"
-        daily_records = process_archive(path, str(day))
-
-        source_url = BASE_URL + path.name
-        sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
-        coverage = f"[{day},{day + timedelta(days=1)})"
-
-        archives.append([
-            source_url, coverage, sha256, path.stat().st_size
+    with (
+        (DATA_DIR / "data_archive.csv").open("w", newline="", encoding="utf-8") as files,
+        (DATA_DIR / "market_record.csv").open("w", newline="", encoding="utf-8") as minutes
+    ):
+        archives = csv.writer(files)
+        records = csv.writer(minutes)
+        archives.writerow(["source_url", "coverage", "sha256", "byte_count"])
+        records.writerow([
+            "source_url", "open_at", "open_price", "close_price",
+            "high_price", "low_price", "base_volume", "trade_count"
         ])
 
-        #записываю, из какого файла взята эта минута
-        for record in daily_records:
-            record["source_url"] = source_url
-            records.append(record)
+        day = date(2024, 7, 1)
+        while day <= date(2024, 9, 30):
+            path = DATA_DIR / f"BTCUSDT-1m-{day}.zip"
+            url = BASE_URL + path.name
+            digest, rows = read_archive(path)
+            write_minutes(records, rows, day, url)
 
-        day += timedelta(days=1)
-
-    #записываю оба файла после проверки всех дней
-    write_csv_files(archives, records)
+            tomorrow = day + timedelta(days=1)
+            archives.writerow([url, f"[{day},{tomorrow})", digest, path.stat().st_size])
+            day = tomorrow

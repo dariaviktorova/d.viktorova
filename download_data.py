@@ -7,7 +7,7 @@ from prepare_data import BASE_URL, DATA_DIR
 
 
 def download(filename):
-    #если связь прервалась, пробую ещё раз, всего до трёх попыток
+    #при обрыве связи повторяю загрузку, всего до трёх попыток
     for attempt in range(3):
         try:
             with urlopen(BASE_URL + filename, timeout=30) as response:
@@ -24,7 +24,7 @@ day = date(2024, 7, 1)
 while day <= date(2024, 9, 30):
     name = f"BTCUSDT-1m-{day}.zip"
 
-    #проверяю, можно ли взять уже скачанный архив
+    #пропускаю архив, если его контрольная сумма совпала
     path = DATA_DIR / name
     checksum = DATA_DIR / (name + ".CHECKSUM")
     if path.exists() and checksum.exists():
@@ -33,7 +33,6 @@ while day <= date(2024, 9, 30):
             day += timedelta(days=1)
             continue
 
-    #скачиваю архив за день и файл с контрольной суммой
     download(name)
     download(name + ".CHECKSUM")
     day += timedelta(days=1)

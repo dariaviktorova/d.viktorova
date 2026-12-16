@@ -1,26 +1,33 @@
 # Прогнозирование краткосрочных всплесков волатильности по данным Binance
 
-Курсовая работа по дисциплине «Базы данных и сетевые технологии»  
-
 ## Запуск
 
-В [дампе](d.viktorova.sql) уже есть данные о торгах и прогнозы. Для запуска в Linux или WSL нужны Docker с Compose и GNU Make.
+В Linux или WSL нужны Docker с Compose и GNU Make. В каталоге `d.viktorova` выполните команду запуска.
 
-Из папки с `Makefile` выполните две команды. Первая восстановит базу `d.viktorova` в PostgreSQL 19, заменив одноимённую базу в контейнере проекта. Вторая выполнит все десять [запросов](queries/).
-
-```bash
+```sh
 make db
-make check
 ```
 
-## Файлы проекта
+Команда запускает PostgreSQL 17 и восстанавливает базу `d.viktorova` из дампа. Если в контейнере уже есть база с этим именем, команда заменит её.
 
-В папке [docs](docs/) находятся [отчёт](docs/d.viktorova.pdf) и [схема базы данных](docs/er.mmd).
+- `make check` — выполнить десять запросов по порядку.
+- `make dump` — записать текущую базу в `d.viktorova.sql` поверх прежнего дампа.
 
-Для повторного расчёта прогнозов нужны Python 3.14, библиотеки из [requirements.txt](requirements.txt) и пустая база `d.viktorova` в отдельном контейнере проекта. Скрипты запускаются в следующем порядке.
+Данные и прогнозы уже есть в дампе. Для повторного расчёта прогнозов нужны Python 3.14 и три библиотеки. Установите их в виртуальном окружении.
 
-1. [download_data.py](download_data.py) скачивает архивы Binance, а [prepare_data.py](prepare_data.py) проверяет записи и сохраняет их в CSV.
-2. [db/schema.sql](db/schema.sql) создаёт таблицы, ограничения, индексы и представление.
-3. [db/seed.sql](db/seed.sql) загружает данные о торгах и выгружает показатели для обучения.
-4. [train.py](train.py) обучает две модели и рассчитывает вероятности всплеска.
-5. [db/import_predictions.sql](db/import_predictions.sql) загружает результаты в базу.
+```sh
+python -m pip install numpy==2.5.5 scikit-learn==1.9.1 scipy==1.18.1
+```
+
+## Файлы
+
+- [d.viktorova.sql](d.viktorova.sql) — дамп базы с данными.
+- [db/schema.sql](db/schema.sql) — таблицы, ограничения, индексы и представление.
+- [db/seed.sql](db/seed.sql) — загрузка данных о торгах и выгрузка данных для обучения.
+- [db/import_predictions.sql](db/import_predictions.sql) — загрузка периодов, запусков моделей, коэффициентов и прогнозов.
+- [queries/](queries/) — запросы 01–04 простые, 05–07 средние, 08–10 сложные.
+- [docs/er.mmd](docs/er.mmd) — схема базы.
+- [docs/d.viktorova.pdf](docs/d.viktorova.pdf) — отчёт.
+- [download_data.py](download_data.py) — загрузка суточных архивов Binance.
+- [prepare_data.py](prepare_data.py) — проверка архивов и запись данных в CSV.
+- [train.py](train.py) — обучение двух моделей и расчёт вероятностей всплеска.
