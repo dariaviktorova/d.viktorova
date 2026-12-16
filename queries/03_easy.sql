@@ -1,4 +1,4 @@
--- какой порог всплеска использовался в каждом эксперименте?
+-- Какой порог всплеска использовался на каждой неделе проверки?
 
 select lower(test_period) at time zone 'UTC' as test_start,
     upper(test_period) at time zone 'UTC' as test_end,

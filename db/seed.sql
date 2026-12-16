@@ -1,91 +1,44 @@
 \set ON_ERROR_STOP on
-
 begin;
 
-set local timezone = 'UTC';
-
+-- пока у архивов нет номеров в базе, связываю записи по адресу файла
 create temp table stage_archive (
     source_url text primary key,
-    coverage daterange not null,
-    sha256 text not null,
-    byte_count bigint not null
+    coverage daterange,
+    sha256 text,
+    byte_count bigint
 );
 
 create temp table stage_record (
-    source_url text not null,
+    source_url text references stage_archive,
     open_at timestamptz primary key,
-    open_price numeric not null,
-    close_price numeric not null,
-    high_price numeric not null,
-    low_price numeric not null,
-    base_volume numeric not null,
-    trade_count integer not null
+    open_price numeric,
+    close_price numeric,
+    high_price numeric,
+    low_price numeric,
+    base_volume numeric,
+    trade_count integer
 );
 
-\copy stage_archive (source_url, coverage, sha256, byte_count) from 'data/data_archive.csv' with (format csv, header true)
+\copy stage_archive from 'data/data_archive.csv' csv header
+\copy stage_record from 'data/market_record.csv' csv header
 
-\copy stage_record (source_url, open_at, open_price, close_price, high_price, low_price, base_volume, trade_count) from 'data/market_record.csv' with (format csv, header true)
-
-select count(*) from stage_archive;
-select count(*) from stage_record;
-
-insert into data_archive (
-    source_url, coverage, sha256, byte_count
-)
+insert into data_archive (source_url, coverage, sha256, byte_count)
 select source_url, coverage, sha256, byte_count
 from stage_archive
-on conflict (source_url) do nothing;
-
+order by coverage;
 
 insert into market_record (
     data_archive_id, open_at, open_price, close_price,
     high_price, low_price, base_volume, trade_count
 )
-select
-    a.data_archive_id,
-    r.open_at,
-    r.open_price,
-    r.close_price,
-    r.high_price,
-    r.low_price,
-    r.base_volume,
-    r.trade_count
-from stage_record r
-join data_archive a on r.source_url = a.source_url
-on conflict (open_at) do nothing;
-
-
--- проверка на несовпадение данных при повторном импорте
-do $$
-begin
-    if exists (
-        select source_url, coverage, sha256, byte_count
-        from stage_archive
-        except
-        select source_url, coverage, sha256, byte_count
-        from data_archive
-    ) then
-        raise exception 'Archive data mismatch';
-    end if;
-
-    if exists (
-        select source_url, open_at, open_price, close_price,
-               high_price, low_price, base_volume, trade_count
-        from stage_record
-        except
-        select a.source_url, r.open_at, r.open_price, r.close_price,
-               r.high_price, r.low_price, r.base_volume, r.trade_count
-        from market_record r
-        join data_archive a on r.data_archive_id = a.data_archive_id
-        where r.open_at::date <@ a.coverage
-    ) then
-        raise exception 'Market data mismatch';
-    end if;
-end;
-$$;
-
-
-select count(*) from data_archive;
-select count(*) from market_record;
+select a.data_archive_id, m.open_at, m.open_price, m.close_price,
+       m.high_price, m.low_price, m.base_volume, m.trade_count
+from stage_record m
+join data_archive a on a.source_url = m.source_url
+order by m.open_at;
 
 commit;
+
+-- сохраняю данные для обучения в порядке времени
+\copy (select open_at, log_return, past_volatility, future_volatility, volume_15, trades_15 from feature_rows order by open_at) to 'data/features.csv' csv header

@@ -1,4 +1,4 @@
--- как менялся коэффициент прошлой волатильности у модели A?
+-- Как менялся вес недавних колебаний цены в прогнозе A от недели к неделе?
 
 select lower(e.test_period) at time zone 'UTC' as test_start,
     p.coefficient

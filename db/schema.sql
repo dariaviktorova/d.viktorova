@@ -3,10 +3,7 @@ create table data_archive (
     source_url      text not null,
     coverage        daterange not null,
     sha256          text not null,
-    byte_count      bigint not null,
-
-    constraint pk_data_archive
-        primary key (data_archive_id)
+    byte_count      bigint not null
 );
 
 create table market_record (
@@ -18,52 +15,40 @@ create table market_record (
     high_price       numeric not null,
     low_price        numeric not null,
     base_volume      numeric not null,
-    trade_count      integer not null,
-
-    constraint pk_market_record
-        primary key (market_record_id)
+    trade_count      integer not null
 );
 
 create table evaluation_period (
     evaluation_period_id bigint generated always as identity,
     train_period         tstzrange not null,
     test_period          tstzrange not null,
-    spike_threshold      double precision not null,
-
-    constraint pk_evaluation_period
-        primary key (evaluation_period_id)
+    spike_threshold      double precision not null
 );
 
 create table model_run (
     model_run_id         bigint generated always as identity,
     evaluation_period_id bigint not null,
-    variant              text not null,
-
-    constraint pk_model_run
-        primary key (model_run_id)
+    variant              text not null
 );
 
 create table prediction (
     prediction_id    bigint generated always as identity,
     model_run_id     bigint not null,
     market_record_id bigint not null,
-    probability      double precision not null,
-
-    constraint pk_prediction
-        primary key (prediction_id)
+    probability      double precision not null
 );
 
 create table model_parameter (
     model_parameter_id bigint generated always as identity,
     model_run_id       bigint not null,
     parameter_name     text not null,
-    coefficient        double precision not null,
-
-    constraint pk_model_parameter
-        primary key (model_parameter_id)
+    coefficient        double precision not null
 );
 
 alter table data_archive
+    add constraint pk_data_archive
+        primary key (data_archive_id),
+
     add constraint uq_data_archive_source_url
         unique (source_url),
 
@@ -85,10 +70,14 @@ alter table data_archive
             and isfinite(upper(coverage))
         ),
 
+    -- два файла не могут покрывать один и тот же день
     add constraint ex_data_archive_coverage
         exclude using gist (coverage with &&);
 
 alter table market_record
+    add constraint pk_market_record
+        primary key (market_record_id),
+
     add constraint uq_market_record_open_at
         unique (open_at),
 
@@ -122,6 +111,9 @@ alter table market_record
         on update restrict;
 
 alter table evaluation_period
+    add constraint pk_evaluation_period
+        primary key (evaluation_period_id),
+
     add constraint uq_evaluation_period_periods
         unique (train_period, test_period),
 
@@ -157,6 +149,9 @@ alter table evaluation_period
         );
 
 alter table model_run
+    add constraint pk_model_run
+        primary key (model_run_id),
+
     add constraint uq_model_run_period_variant
         unique (evaluation_period_id, variant),
 
@@ -170,6 +165,10 @@ alter table model_run
         on update restrict;
 
 alter table prediction
+    add constraint pk_prediction
+        primary key (prediction_id),
+
+    -- у одного запуска может быть только один прогноз на каждую минуту
     add constraint uq_prediction_run_record
         unique (model_run_id, market_record_id),
 
@@ -189,6 +188,9 @@ alter table prediction
         on update restrict;
 
 alter table model_parameter
+    add constraint pk_model_parameter
+        primary key (model_parameter_id),
+
     add constraint uq_model_parameter_run_name
         unique (model_run_id, parameter_name),
 
@@ -213,8 +215,54 @@ create index ix_market_record_data_archive_id
 create index ix_prediction_market_record_id
     on prediction (market_record_id);
 
+-- при равном объёме первой идёт более ранняя минута
 create index ix_market_record_base_volume_open_at
     on market_record (base_volume desc, open_at);
 
-create index ix_prediction_model_run_probability
-    on prediction (model_run_id, probability desc);
+-- одни и те же расчёты нужны для обучения и для запросов 8–10
+create view feature_rows as
+with returns as (
+    select
+        market_record_id,
+        open_at,
+        base_volume,
+        trade_count,
+        -- сравниваю цены только у соседних минут
+        case
+            when open_at - lag(open_at) over w = interval '1 minute'
+            then ln(close_price / lag(close_price) over w)
+        end as log_return
+    from market_record
+    window w as (order by open_at)
+),
+features as (
+    select
+        market_record_id,
+        open_at,
+        log_return,
+        sqrt(sum(log_return * log_return) over past_window) as past_volatility,
+        sqrt(sum(log_return * log_return) over future_window) as future_volatility,
+        sum(base_volume) over past_window as volume_15,
+        sum(trade_count) over past_window as trades_15,
+        count(log_return) over past_window as past_count,
+        count(log_return) over future_window as future_count
+    from returns
+    window
+        -- текущая минута и 14 предыдущих
+        past_window as (
+            order by open_at
+            rows between 14 preceding and current row
+        ),
+        -- по следующим 15 минутам определяю, был ли всплеск
+        future_window as (
+            order by open_at
+            rows between 1 following and 15 following
+        )
+)
+
+-- оставляю строки, для которых есть все нужные минуты до и после
+select
+    market_record_id, open_at, log_return,
+    past_volatility, future_volatility, volume_15, trades_15
+from features
+where past_count = 15 and future_count = 15;

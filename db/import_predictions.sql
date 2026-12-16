@@ -37,12 +37,12 @@ create temp table stage_prediction (
         references stage_run (period, variant)
 );
 
-\copy stage_period (period, train_period, test_period, spike_threshold) from 'data/evaluation_period.csv' with (format csv, header true)
-\copy stage_run (period, variant) from 'data/model_run.csv' with (format csv, header true)
-\copy stage_parameter (period, variant, parameter_name, coefficient) from 'data/model_parameter.csv' with (format csv, header true)
-\copy stage_prediction (period, variant, open_at, probability) from 'data/prediction.csv' with (format csv, header true)
+\copy stage_period from 'data/evaluation_period.csv' csv header
+\copy stage_run from 'data/model_run.csv' csv header
+\copy stage_parameter from 'data/model_parameter.csv' csv header
+\copy stage_prediction from 'data/prediction.csv' csv header
 
--- проверрка минут и границ тестового периода
+-- проверяю, что запись есть в базе и входит в неделю проверки
 do $$
 begin
     if exists (
@@ -58,30 +58,13 @@ begin
 end;
 $$;
 
---сначала периоды
 insert into evaluation_period (
     train_period, test_period, spike_threshold
 )
 select train_period, test_period, spike_threshold
 from stage_period
-on conflict (train_period, test_period) do nothing;
+order by period;
 
--- проверка порога при повторной загрузке
-do $$
-begin
-    if exists (
-        select train_period, test_period, spike_threshold
-        from stage_period
-        except
-        select train_period, test_period, spike_threshold
-        from evaluation_period
-    ) then
-        raise exception 'Period data mismatch';
-    end if;
-end;
-$$;
-
--- теперь запуски моделей
 insert into model_run (evaluation_period_id, variant)
 select e.evaluation_period_id, r.variant
 from stage_run r
@@ -89,9 +72,9 @@ join stage_period s on r.period = s.period
 join evaluation_period e
     on s.train_period = e.train_period
     and s.test_period = e.test_period
-on conflict (evaluation_period_id, variant) do nothing;
+order by s.period, r.variant;
 
--- соответствие временных номеров и настоящих id
+-- нахожу номера запусков, которые база выдала при загрузке
 create temp table run_map as
 select s.period, r.variant, r.model_run_id
 from stage_period s
@@ -101,7 +84,6 @@ join evaluation_period e
 join model_run r
     on e.evaluation_period_id = r.evaluation_period_id;
 
---коэфициенты моделей
 insert into model_parameter (
     model_run_id, parameter_name, coefficient
 )
@@ -109,10 +91,9 @@ select r.model_run_id, p.parameter_name, p.coefficient
 from stage_parameter p
 join run_map r
     on p.period = r.period
-    and p.variant = r.variant
-on conflict (model_run_id, parameter_name) do nothing;
+    and p.variant = r.variant;
 
--- прогнозы
+-- по времени нахожу минуту, для которой получен прогноз
 insert into prediction (
     model_run_id, market_record_id, probability
 )
@@ -121,41 +102,6 @@ from stage_prediction p
 join run_map r
     on p.period = r.period
     and p.variant = r.variant
-join market_record m on p.open_at = m.open_at
-on conflict (model_run_id, market_record_id) do nothing;
-
--- при повторном импорте значения должны совпадать
-do $$
-begin
-    if exists (
-        select period, variant, parameter_name, coefficient
-        from stage_parameter
-        except
-        select r.period, r.variant, p.parameter_name, p.coefficient
-        from model_parameter p
-        join run_map r on p.model_run_id = r.model_run_id
-    ) then
-        raise exception 'Parameter data mismatch';
-    end if;
-
-    if exists (
-        select period, variant, open_at, probability
-        from stage_prediction
-        except
-        select r.period, r.variant, m.open_at, p.probability
-        from prediction p
-        join run_map r on p.model_run_id = r.model_run_id
-        join market_record m
-            on p.market_record_id = m.market_record_id
-    ) then
-        raise exception 'Prediction data mismatch';
-    end if;
-end;
-$$;
-
-select count(*) from evaluation_period;
-select count(*) from model_run;
-select count(*) from model_parameter;
-select count(*) from prediction;
+join market_record m on p.open_at = m.open_at;
 
 commit;

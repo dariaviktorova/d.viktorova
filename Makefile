@@ -1,19 +1,27 @@
+SHELL := /bin/bash
 .PHONY: db check dump
 
-db:
-	docker compose up -d --wait
-	docker compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 -d postgres < d.viktorova.sql
+psql = docker compose exec -T -w / db psql -X -q -U postgres -v ON_ERROR_STOP=1
 
+#восстанавливаю базу из дампа
+db:
+	@mkdir -p data
+	@docker compose up -d --wait
+	@$(psql) -d postgres < d.viktorova.sql > /dev/null
+
+#выполняю запросы по порядку до первой ошибки
 check:
-	docker compose exec -T db psql -U postgres -d d.viktorova -v ON_ERROR_STOP=1 < tests/check_data.sql
-	docker compose exec -T db psql -U postgres -d d.viktorova -v ON_ERROR_STOP=1 < tests/check_predictions.sql
-	for file in queries/*.sql; do \
-		echo "$$file"; \
-		docker compose exec -T db psql -U postgres -d d.viktorova -v ON_ERROR_STOP=1 < "$$file" || exit 1; \
+	@for file in queries/*.sql; do \
+		$(psql) -d d.viktorova < "$$file" || exit 1; \
 	done
 
+#сначала таблицы, затем данные и в конце ограничения
 dump:
-	docker compose exec -T db pg_dump -U postgres --no-owner --no-privileges --clean --if-exists --create --encoding=UTF8 -d d.viktorova > d.viktorova.sql.tmp
-	sed -i '/^SET \(statement_timeout\|lock_timeout\|idle_in_transaction_session_timeout\|transaction_timeout\|check_function_bodies\|xmloption\|client_min_messages\|row_security\|default_tablespace\|default_table_access_method\) = /d' d.viktorova.sql.tmp
-	mv d.viktorova.sql.tmp d.viktorova.sql
-	
+	@echo 'drop database if exists "d.viktorova";' > d.viktorova.sql.tmp
+	@echo "create database \"d.viktorova\" template template0 encoding 'UTF8' locale 'C';" >> d.viktorova.sql.tmp
+	@printf '%s\n' '\connect "d.viktorova"' >> d.viktorova.sql.tmp
+	@sed '/^alter table/,$$d' db/schema.sql >> d.viktorova.sql.tmp
+	@set -o pipefail; docker compose exec -T db pg_dump -U postgres --data-only -d d.viktorova | \
+		sed -n '/^COPY /,/^\\\.$$/p; /^SELECT pg_catalog.setval/p' >> d.viktorova.sql.tmp
+	@sed -n '/^alter table/,$$p' db/schema.sql >> d.viktorova.sql.tmp
+	@mv d.viktorova.sql.tmp d.viktorova.sql

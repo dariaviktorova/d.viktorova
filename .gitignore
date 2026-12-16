@@ -4,3 +4,4 @@ __pycache__/
 .env
 .vscode/
 *.pyc
+d.viktorova.sql.tmp

@@ -1,4 +1,4 @@
--- в какие 10 минут объем торгов был наибольшим?
+-- В какие 10 минут объём торгов был наибольшим?
 
 select open_at at time zone 'UTC' as open_at_utc,
     base_volume, trade_count
