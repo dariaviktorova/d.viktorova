@@ -1,4 +1,4 @@
--- Границы каждой недели проверки и порог всплеска
+-- границы каждой недели проверки и порог всплеска
 select lower(test_period) at time zone 'UTC' as test_start,
        upper(test_period) at time zone 'UTC' as test_end,
        spike_threshold

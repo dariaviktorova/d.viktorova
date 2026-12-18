@@ -1,4 +1,4 @@
--- Коэффициент при волатильности за последние 15 минут в модели A по неделям
+-- коэффициент при волатильности за последние 15 минут в модели A по неделям
 select lower(e.test_period) at time zone 'UTC' as test_start,
        p.coefficient
 from evaluation_period as e

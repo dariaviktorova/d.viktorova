@@ -68,6 +68,7 @@ alter table data_archive
             and not upper_inf(coverage)
             and isfinite(lower(coverage))
             and isfinite(upper(coverage))
+            and upper(coverage) - lower(coverage) = 1
         ),
 
     -- два файла не могут покрывать один и тот же день
@@ -114,8 +115,8 @@ alter table evaluation_period
     add constraint pk_evaluation_period
         primary key (evaluation_period_id),
 
-    add constraint uq_evaluation_period_periods
-        unique (train_period, test_period),
+    add constraint ex_evaluation_period_test
+        exclude using gist (test_period with &&),
 
     add constraint ck_evaluation_period_train
         check (
@@ -140,7 +141,7 @@ alter table evaluation_period
         ),
 
     add constraint ck_evaluation_period_order
-        check (upper(train_period) <= lower(test_period)),
+        check (upper(train_period) <= lower(test_period) - interval '15 minutes'),
 
     add constraint ck_evaluation_period_threshold
         check (
@@ -227,7 +228,7 @@ with returns as (
         open_at,
         base_volume,
         trade_count,
-        -- сравниваю цены только у соседних минут
+        -- доходность можно посчитать только для соседних минут.
         case
             when open_at - lag(open_at) over w = interval '1 minute'
             then ln(close_price / lag(close_price) over w)
@@ -253,14 +254,14 @@ features as (
             order by open_at
             rows between 14 preceding and current row
         ),
-        -- по следующим 15 минутам определяю, был ли всплеск
+        -- следующие 15 минут
         future_window as (
             order by open_at
             rows between 1 following and 15 following
         )
 )
 
--- оставляю строки, для которых есть все нужные минуты до и после
+-- для обоих интервалов нужны все 15 значений доходности.
 select
     market_record_id, open_at, log_return,
     past_volatility, future_volatility, volume_15, trades_15

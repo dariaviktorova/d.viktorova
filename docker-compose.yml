@@ -7,7 +7,6 @@ services:
       - "127.0.0.1:55432:5432"
     volumes:
       - pgdata17:/var/lib/postgresql/data
-      - ./data:/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
       interval: 2s

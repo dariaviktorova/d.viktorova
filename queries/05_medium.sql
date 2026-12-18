@@ -1,4 +1,4 @@
--- Объём торгов и число сделок за каждый день июля 2024 года
+-- объём торгов и число сделок за каждый день июля 2024 года
 select lower(a.coverage)  as trading_date,
        sum(m.base_volume) as total_volume,
        sum(m.trade_count) as total_trades

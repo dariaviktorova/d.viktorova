@@ -1,4 +1,4 @@
--- Все дни проверки с наибольшим числом превышений порога
+-- все дни проверки с наибольшим числом превышений порога
 with daily_spikes as (
     select (f.open_at at time zone 'UTC')::date as trading_date,
            count(*) filter (where f.future_volatility > e.spike_threshold)
