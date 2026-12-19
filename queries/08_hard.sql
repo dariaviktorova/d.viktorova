@@ -1,18 +1,13 @@
 -- все дни проверки с наибольшим числом превышений порога
 with daily_spikes as (
     select (f.open_at at time zone 'UTC')::date as trading_date,
-           count(*) filter (where f.future_volatility > e.spike_threshold)
-               as spike_count
+           sum(case when f.future_volatility > e.spike_threshold
+                    then 1 else 0 end) as spike_count
     from feature_rows as f, evaluation_period as e
-    where f.open_at <@ e.test_period
+    where e.test_period @> f.open_at
     group by trading_date
-),
-ranking as (
-    select trading_date, spike_count,
-           rank() over (order by spike_count desc) as place
-    from daily_spikes
 )
 select trading_date, spike_count
-from ranking
-where place = 1
+from daily_spikes
+where spike_count = (select max(spike_count) from daily_spikes)
 order by trading_date;

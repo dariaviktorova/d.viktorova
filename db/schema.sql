@@ -222,19 +222,23 @@ create index ix_market_record_base_volume_open_at
 
 -- одни и те же расчёты нужны для обучения и для запросов 8–10
 create view feature_rows as
-with returns as (
-    select
-        market_record_id,
-        open_at,
-        base_volume,
-        trade_count,
-        -- доходность можно посчитать только для соседних минут.
-        case
-            when open_at - lag(open_at) over w = interval '1 minute'
-            then ln(close_price / lag(close_price) over w)
-        end as log_return
+with prices as (
+    select market_record_id, open_at, close_price, base_volume, trade_count,
+           max(open_at) over previous_row as previous_time,
+           max(close_price) over previous_row as previous_price
     from market_record
-    window w as (order by open_at)
+    -- в окно входит только одна строка перед текущей
+    window previous_row as (
+        order by open_at
+        rows between 1 preceding and 1 preceding
+    )
+),
+returns as (
+    select market_record_id, open_at, base_volume, trade_count,
+           case when open_at - previous_time = interval '1 minute'
+                then ln(close_price / previous_price)
+           end as log_return
+    from prices
 ),
 features as (
     select

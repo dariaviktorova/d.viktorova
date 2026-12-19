@@ -1,15 +1,16 @@
--- средняя квадратичная ошибка прогнозов A и B по неделям.
+-- средний квадрат ошибки прогнозов A и B за каждую неделю.
 -- для сравнения берём прогнозы на одну и ту же минуту.
 with comparison as (
     select e.evaluation_period_id,
            lower(e.test_period) as test_start,
-           (f.future_volatility > e.spike_threshold)::integer as actual,
+           case when f.future_volatility > e.spike_threshold
+                then 1 else 0 end as actual,
            pa.probability as probability_a,
            pb.probability as probability_b
     from feature_rows as f, evaluation_period as e,
          model_run as a, model_run as b,
          prediction as pa, prediction as pb
-    where f.open_at <@ e.test_period
+    where e.test_period @> f.open_at
       and a.evaluation_period_id = e.evaluation_period_id
       and a.variant = 'A'
       and b.evaluation_period_id = e.evaluation_period_id

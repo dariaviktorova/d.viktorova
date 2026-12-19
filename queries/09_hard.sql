@@ -5,6 +5,6 @@ select f.future_volatility > e.spike_threshold as spike,
        avg(f.volume_15) as avg_volume,
        avg(f.trades_15) as avg_trades
 from feature_rows as f, evaluation_period as e
-where f.open_at <@ e.test_period
+where e.test_period @> f.open_at
 group by spike
 order by spike;

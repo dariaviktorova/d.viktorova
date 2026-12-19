@@ -10,7 +10,9 @@ db:
 
 check:
 	@for file in queries/*.sql; do \
+		echo "$$file"; \
 		$(psql) -d d.viktorova < "$$file" || exit 1; \
+		(echo 'EXPLAIN (ANALYZE, BUFFERS)'; cat "$$file") | $(psql) -d d.viktorova || exit 1; \
 	done
 
 #сначала таблицы, затем данные, ограничения, индексы и представление

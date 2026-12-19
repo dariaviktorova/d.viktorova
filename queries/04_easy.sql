@@ -2,4 +2,4 @@
 select count(*)        as archive_count,
        sum(byte_count) as total_bytes
 from data_archive
-where coverage <@ daterange('2024-08-01', '2024-09-01', '[)');
+where lower(coverage) between '2024-08-01' and '2024-08-31';
