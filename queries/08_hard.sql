@@ -3,8 +3,8 @@ with daily_spikes as (
     select (f.open_at at time zone 'UTC')::date as trading_date,
            count(*) filter (where f.future_volatility > e.spike_threshold)
                as spike_count
-    from feature_rows as f
-    join evaluation_period as e on f.open_at <@ e.test_period
+    from feature_rows as f, evaluation_period as e
+    where f.open_at <@ e.test_period
     group by trading_date
 ),
 ranking as (
