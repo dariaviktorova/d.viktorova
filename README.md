@@ -2,24 +2,20 @@
 
 ## Быстрый старт
 
-PostgreSQL 19, pgAdmin 4.
+Для загрузки нужны запущенный сервер PostgreSQL и утилита `psql`. Проект проверен на PostgreSQL 19.0. Выполняйте команды из папки проекта.
 
-Если база `d.viktorova` уже загружена, перейдите к шагу 3. Повторная загрузка дампа удалит её и создаст заново.
+Если база `d.viktorova` уже есть, пропустите загрузку. Дамп удаляет одноимённую базу и создаёт её заново.
 
-1. В pgAdmin выберите базу `postgres` и откройте **Tools → PSQL Tool**.
-2. Выполните команды ниже. Вместо `C:/d.viktorova` укажите папку с дампом.
-
-```text
-\set ON_ERROR_STOP on
-\i 'C:/d.viktorova/d.viktorova.sql'
+```sh
+psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql
 ```
 
-3. Обновите список **Databases**. Выберите `d.viktorova`, откройте **Tools → Query Tool** и загрузите файл из `queries`. Нажмите **F5**. Результат появится в **Data Output**.
+При наличии GNU Make ту же команду выполняет `make db`.
 
-Для загрузки из терминала в папке проекта выполните `make db` или ту же команду напрямую.
+Пример запуска первого запроса
 
-```powershell
-psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql
+```sh
+psql -X -U postgres -d d.viktorova -f queries/01_easy.sql
 ```
 
 ## Состав
