@@ -1,21 +1,30 @@
 # Прогнозирование краткосрочных всплесков волатильности по данным Binance
 
-## Запуск
+## Быстрый старт
 
-Нужны PostgreSQL 19 и psql. Откройте PowerShell в папке проекта. Первая команда удаляет базу `d.viktorova`, если она есть, и восстанавливает её из дампа. Для входа в готовую базу выполните только вторую команду.
+PostgreSQL 19, pgAdmin 4.
 
-```powershell
-psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -f d.viktorova.sql
-psql -X -U postgres -d d.viktorova
+Если база `d.viktorova` уже загружена, перейдите к шагу 3. Повторная загрузка дампа удалит её и создаст заново.
+
+1. В pgAdmin выберите базу `postgres` и откройте **Tools → PSQL Tool**.
+2. Выполните команды ниже. Вместо `C:/d.viktorova` укажите папку с дампом.
+
+```text
+\set ON_ERROR_STOP on
+\i 'C:/d.viktorova/d.viktorova.sql'
 ```
 
-В psql команда `\dt` показывает таблицы, `\i queries/01_easy.sql` выполняет первый запрос, `\q` завершает сеанс.
+3. Обновите список **Databases**. Выберите `d.viktorova`, откройте **Tools → Query Tool** и загрузите файл из `queries`. Нажмите **F5**. Результат появится в **Data Output**.
 
-В Linux или WSL с GNU Make можно выполнить `make db` для восстановления и `make check` для запуска всех запросов. Команда `make dump` заменяет дамп данными из текущей базы со структурой из `db/schema.sql`.
+Для загрузки из терминала в папке проекта выполните `make db` или ту же команду напрямую.
 
-## Файлы
+```powershell
+psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql
+```
 
-- `d.viktorova.sql` — дамп с данными.
-- `db/schema.sql` — схема, `db/seed.sql` — исходные данные, `db/export.sql` — выгрузка данных.
+## Состав
+
+- `d.viktorova.sql` — дамп базы с данными.
+- `db/schema.sql`, `db/seed.sql` — схема и данные.
 - `queries/` — четыре простых, три средних и три сложных запроса.
-- `docs/er.mmd` — ER-диаграмма, `docs/d.viktorova.pdf` — отчёт.
+- `docs/er.mmd`, `docs/d.viktorova.pdf` — ER-диаграмма и отчёт.
