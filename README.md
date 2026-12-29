@@ -4,21 +4,15 @@
 
 ## Запуск
 
-Нужны PostgreSQL и `psql`. Команды выполняются из папки проекта.
+Для работы необходимы `PostgreSQL` и `psql`. Все команды выполняются из папки проекта.
 
-Загрузка дампа удалит базу `d.viktorova`, если она уже есть, и создаст её заново.
+Загрузка дампа удалит существующую базу данных d.viktorova и создаст её заново.
 
-```sh
-psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql
-```
+```psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql```
 
-С GNU Make для загрузки достаточно `make db`.
+При наличии GNU Make для загрузки достаточно выполнить:
 
-Первый запрос можно выполнить так.
-
-```sh
-psql -X -U postgres -d d.viktorova -f queries/01_easy.sql
-```
+```make db```
 
 ## Файлы
 
