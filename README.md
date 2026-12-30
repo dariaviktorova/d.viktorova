@@ -6,15 +6,38 @@
 
 Для работы необходимы `PostgreSQL` и `psql`. Загрузка дампа удалит существующую базу данных d.viktorova и создаст её заново.
 
-```psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql```
+```powershell
+psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f d.viktorova.sql
+```
 
 При наличии GNU Make для загрузки достаточно выполнить:
 
-```make db```
+```powershell
+make db
+```
 
 ## Файлы
 
-- `d.viktorova.sql` — дамп базы.
-- `db/` — схема и данные.
-- `queries/` — десять запросов.
-- `docs/` — схема связей и отчёт.
+```text
+d.viktorova/
+├── README.md          # описание и запуск
+├── Makefile           # make db
+├── db/
+│   ├── schema.sql
+│   └── seed.sql
+├── queries/
+│   ├── 01_easy.sql
+│   ├── 02_easy.sql
+│   ├── 03_easy.sql
+│   ├── 04_easy.sql
+│   ├── 05_medium.sql
+│   ├── 06_medium.sql
+│   ├── 07_medium.sql
+│   ├── 08_hard.sql
+│   ├── 09_hard.sql
+│   └── 10_hard.sql
+├── docs/
+│   ├── er.mmd
+│   └── d.viktorova.pdf
+└── d.viktorova.sql   # итоговый дамп
+```
